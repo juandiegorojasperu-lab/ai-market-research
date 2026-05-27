@@ -53,7 +53,7 @@ const customStyles = `
 const MODELS = [
   { key: "claude",  label: "Claude 3.5 Sonnet", name: "CLAUDE",  dotColor: "#d4956a" },
   { key: "gpt",     label: "GPT-4o",             name: "GPT-4O",  dotColor: "#4a6fa5" },
-  { key: "gemini",  label: "Gemini 1.5 Pro",     name: "GEMINI",  dotColor: "#4a7c59" },
+  { key: "gemini",  label: "Gemini 2.5 Flash",    name: "GEMINI",  dotColor: "#4a7c59" },
 ];
 
 const CARD_ANIMS = ["anim-card-1", "anim-card-2", "anim-card-3"];
