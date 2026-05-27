@@ -51,7 +51,7 @@ const customStyles = `
 `;
 
 const MODELS = [
-  { key: "claude",  label: "Claude 3.5 Sonnet", name: "CLAUDE",  dotColor: "#d4956a" },
+  { key: "claude",  label: "Claude Sonnet 4.6",  name: "CLAUDE",  dotColor: "#d4956a" },
   { key: "gpt",     label: "GPT-4o",             name: "GPT-4O",  dotColor: "#4a6fa5" },
   { key: "gemini",  label: "Gemini 2.5 Flash",    name: "GEMINI",  dotColor: "#4a7c59" },
 ];
@@ -233,8 +233,6 @@ export default function Home() {
       setLoading(false);
     }
   }
-
-  const progress = loading ? 60 : result ? 100 : 0;
 
   return (
     <main

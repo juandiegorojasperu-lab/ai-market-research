@@ -2,6 +2,18 @@ import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
+const TIMEOUT_MS = 30_000;
+const MAX_IDEA_LENGTH = 2000;
+
+function withTimeout(promise, label) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error(`${label} request timed out`)), TIMEOUT_MS)
+    ),
+  ]);
+}
+
 const ANALYST_SYSTEM_PROMPT =
   "You are a market research analyst. Given a business idea, return ONLY a JSON object with these fields: targetCustomer (string), competitors (array of 3 strings), gtmStrategy (string), confidenceNote (string). No explanation, just JSON.";
 
@@ -20,6 +32,7 @@ ${JSON.stringify(reports.gemini, null, 2)}
 Identify consensus (where 2+ models agree), flag contradictions, call out any weak analysis, and produce one actionable recommendation. Return ONLY JSON with fields: customerConsensus (string), customerAgreement ('all'|'split'|'none'), competitorNote (string), gtmConsensus (string), gtmAgreement ('all'|'split'|'none'), conflicts (array of strings), recommendation (string). No explanation, just JSON.`;
 
 function parseModelJSON(text) {
+  if (text == null) return { data: null, error: "Model returned empty response" };
   try {
     const cleaned = text.trim().replace(/^```json\s*/i, "").replace(/```\s*$/, "").trim();
     return { data: JSON.parse(cleaned), error: null };
@@ -89,19 +102,38 @@ async function callSynthesis(reports) {
 
 export async function POST(request) {
   try {
-    const { idea } = await request.json();
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return Response.json({ error: "Invalid JSON in request body" }, { status: 400 });
+    }
+    const { idea } = body;
     if (!idea || typeof idea !== "string" || idea.trim().length === 0) {
       return Response.json({ error: "idea is required" }, { status: 400 });
     }
+    if (idea.trim().length > MAX_IDEA_LENGTH) {
+      return Response.json({ error: `idea must be ${MAX_IDEA_LENGTH} characters or fewer` }, { status: 400 });
+    }
 
+    const trimmedIdea = idea.trim();
     const [claudeResult, gptResult, geminiResult] = await Promise.all([
-      callClaude(idea.trim()).catch((err) => ({ data: null, error: err.message })),
-      callGPT(idea.trim()).catch((err) => ({ data: null, error: err.message })),
-      callGemini(idea.trim()).catch((err) => ({ data: null, error: err.message })),
+      withTimeout(callClaude(trimmedIdea), "Claude").catch((err) => ({ data: null, error: err.message })),
+      withTimeout(callGPT(trimmedIdea), "GPT-4o").catch((err) => ({ data: null, error: err.message })),
+      withTimeout(callGemini(trimmedIdea), "Gemini").catch((err) => ({ data: null, error: err.message })),
     ]);
 
     const reports = { claude: claudeResult, gpt: gptResult, gemini: geminiResult };
-    const synthesis = await callSynthesis(reports).catch((err) => ({
+
+    const allFailed = !claudeResult.data && !gptResult.data && !geminiResult.data;
+    if (allFailed) {
+      return Response.json({
+        reports,
+        synthesis: { data: null, error: "All model calls failed; synthesis skipped" },
+      });
+    }
+
+    const synthesis = await withTimeout(callSynthesis(reports), "Synthesis").catch((err) => ({
       data: null,
       error: err.message,
     }));
